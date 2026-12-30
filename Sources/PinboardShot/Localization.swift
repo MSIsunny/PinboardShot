@@ -529,6 +529,8 @@ enum L10n {
         "preferences.automaticallyCheckForUpdates": "自动检查更新",
         "preferences.capture": "截图",
         "preferences.captureAnimation": "截图开始时显示轻量动画",
+        "preferences.captureOverlayHint": "区域截图开始时显示操作提示",
+        "preferences.captureOverlayDimAlpha": "区域截图遮罩透明度",
         "preferences.captureSelectionAlwaysOnTop": "截图选区置顶",
         "preferences.captureSelectionAlwaysOnTopHelp": "让截图选区显示在其他应用的弹窗和菜单上方；关闭后使用普通浮动层级。",
         "preferences.clearOnQuit": "退出应用时清空截图历史",

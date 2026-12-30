@@ -247,6 +247,8 @@
 "preferences.outputQuality" = "Output Quality";
 "preferences.includeCursor" = "Include Pointer in Display and Region Captures";
 "preferences.captureAnimation" = "Show a Subtle Animation When Capture Starts";
+"preferences.captureOverlayHint" = "Show Hint Text When Region Capture Starts";
+"preferences.captureOverlayDimAlpha" = "Region Capture Mask Opacity";
 "preferences.captureSelectionAlwaysOnTop" = "Keep Capture Selection on Top";
 "preferences.captureSelectionAlwaysOnTopHelp" = "Show the capture selection above other apps’ dialogs and menus. Turn off to use the standard floating level.";
 "preferences.quickCaptureOverlay" = "Show Quick Actions After Capture";

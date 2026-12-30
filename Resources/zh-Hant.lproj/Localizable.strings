@@ -247,6 +247,8 @@
 "preferences.outputQuality" = "輸出清晰度";
 "preferences.includeCursor" = "全螢幕與區域截圖包含滑鼠游標";
 "preferences.captureAnimation" = "截圖開始時顯示輕量動畫";
+"preferences.captureOverlayHint" = "區域截圖開始時顯示操作提示";
+"preferences.captureOverlayDimAlpha" = "區域截圖遮罩透明度";
 "preferences.captureSelectionAlwaysOnTop" = "截圖選區置頂";
 "preferences.captureSelectionAlwaysOnTopHelp" = "讓截圖選區顯示在其他應用程式的彈出視窗和選單上方；關閉後使用一般浮動層級。";
 "preferences.quickCaptureOverlay" = "顯示截圖後快速操作";

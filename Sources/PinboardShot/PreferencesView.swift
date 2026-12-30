@@ -81,7 +81,7 @@ enum PreferencesSection: String, CaseIterable, Identifiable {
     var searchKeys: [String] {
         switch self {
         case .general: ["preferences.appearance.mode", "preferences.language", "preferences.launchAtLogin", "preferences.menuDisplay", "preferences.trayIcon"]
-        case .capture: ["preferences.outputQuality", "preferences.includeCursor", "preferences.captureSelectionAlwaysOnTop", "preferences.captureAnimation", "preferences.quickCaptureOverlay", "preferences.allowDarkCaptures"]
+        case .capture: ["preferences.outputQuality", "preferences.includeCursor", "preferences.captureSelectionAlwaysOnTop", "preferences.captureAnimation", "preferences.captureOverlayHint", "preferences.captureOverlayDimAlpha", "preferences.quickCaptureOverlay", "preferences.allowDarkCaptures"]
         case .shortcuts: ["preferences.addShortcut", "settings.shortcuts.actions"]
         case .toolbar: ["preferences.selectionToolbar.configuration", "preferences.selectionToolbarIcons", "preferences.selectionToolbar.autoSort"]
         case .history: ["settings.history.manage", "settings.history.exclusions", "preferences.historyRetention", "preferences.historyMaximumItems", "preferences.historyEnabled", "preferences.pinSessionRecovery.title", "preferences.historyOCRIndexing", "feature.draft.setting", "settings.history.storage"]
@@ -161,6 +161,8 @@ struct PreferencesView: View {
     private var captureQualityRawValue = CaptureQuality.defaultValue.rawValue
     @AppStorage("clearHistoryOnQuit") private var clearHistoryOnQuit = false
     @AppStorage(OverlaySafetyPolicy.animationDefaultsKey) private var captureEntranceAnimation = true
+    @AppStorage(OverlaySafetyPolicy.showsHintDefaultsKey) private var captureOverlayShowsHint = true
+    @AppStorage(OverlaySafetyPolicy.dimAlphaDefaultsKey) private var captureOverlayDimAlpha = Double(OverlaySafetyPolicy.defaultDimAlpha)
     @AppStorage(CaptureImageValidator.allowUniformDarkDefaultsKey) private
         var allowUniformDarkCaptures = false
     @AppStorage(PinWindowManager.shadowDefaultsKey) private var pinWindowShadow = true
@@ -1897,6 +1899,24 @@ struct PreferencesView: View {
                             .foregroundStyle(.secondary)
                         Toggle(L10n.text("preferences.captureAnimation"), isOn: $captureEntranceAnimation)
                             .clickCursor()
+                        Toggle(L10n.text("preferences.captureOverlayHint"), isOn: $captureOverlayShowsHint)
+                            .clickCursor()
+                        HStack(spacing: 12) {
+                            Text(L10n.text("preferences.captureOverlayDimAlpha"))
+                            Spacer(minLength: 12)
+                            Slider(
+                                value: $captureOverlayDimAlpha,
+                                in: Double(OverlaySafetyPolicy.minimumDimAlpha)...Double(OverlaySafetyPolicy.maximumDimAlpha),
+                                step: 0.01
+                            )
+                            .frame(width: 140)
+                            Text("\(Int((captureOverlayDimAlpha * 100).rounded()))%")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                        .frame(minHeight: 36)
+                        .overlay(alignment: .bottom) { Divider().opacity(0.45) }
                         Toggle(L10n.text("preferences.quickCaptureOverlay"), isOn: $quickCaptureOverlayEnabled)
                             .clickCursor()
                         Text(L10n.text("preferences.quickCaptureOverlayHelp"))

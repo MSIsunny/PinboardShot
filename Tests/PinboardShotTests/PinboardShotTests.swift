@@ -1322,18 +1322,28 @@ func selectionOverlayKeepsTransparentRegionInteractive() {
     #expect(view.acceptsFirstMouse(for: nil))
 }
 
-@Test("右键不会关闭截图而 Esc 仍会取消")
+@Test("未拖出选区前右键直接取消，拖出选区后右键不取消而 Esc 仍可取消")
 @MainActor
 func rightClickIsConsumedAndEscapeStillCancels() {
-    let view = SelectionOverlayView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
-    let recorder = SelectionCompletionRecorder()
-    view.delegate = recorder
+    let initialView = SelectionOverlayView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let initialRecorder = SelectionCompletionRecorder()
+    initialView.delegate = initialRecorder
 
-    view.rightMouseDown(with: mouseEvent(.rightMouseDown, at: CGPoint(x: 300, y: 250), timestamp: 1))
-    #expect(recorder.cancellationCount == 0)
+    initialView.rightMouseDown(with: mouseEvent(.rightMouseDown, at: CGPoint(x: 300, y: 250), timestamp: 1))
+    #expect(initialRecorder.cancellationCount == 1)
 
-    view.keyDown(with: keyEvent(keyCode: UInt16(kVK_Escape), characters: "\u{1b}"))
-    #expect(recorder.cancellationCount == 1)
+    let selectedView = SelectionOverlayView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let selectedRecorder = SelectionCompletionRecorder()
+    selectedView.delegate = selectedRecorder
+    selectedView.mouseDown(with: mouseEvent(.leftMouseDown, at: CGPoint(x: 100, y: 100), timestamp: 1))
+    selectedView.mouseDragged(with: mouseEvent(.leftMouseDragged, at: CGPoint(x: 500, y: 400), timestamp: 1.1))
+    selectedView.mouseUp(with: mouseEvent(.leftMouseUp, at: CGPoint(x: 500, y: 400), timestamp: 1.2))
+
+    selectedView.rightMouseDown(with: mouseEvent(.rightMouseDown, at: CGPoint(x: 300, y: 250), timestamp: 2))
+    #expect(selectedRecorder.cancellationCount == 0)
+
+    selectedView.keyDown(with: keyEvent(keyCode: UInt16(kVK_Escape), characters: "\u{1b}"))
+    #expect(selectedRecorder.cancellationCount == 1)
 }
 
 @Test("在截图选区内双击会直接确认复制")
@@ -3605,6 +3615,78 @@ func captureAnimationPreference() {
     #expect(OverlaySafetyPolicy.shouldAnimate(defaults: defaults))
     defaults.set(false, forKey: OverlaySafetyPolicy.animationDefaultsKey)
     #expect(!OverlaySafetyPolicy.shouldAnimate(defaults: defaults))
+}
+
+@Test("区域截图提示开关与遮罩透明度偏好生效且边界受限")
+func captureOverlayHintAndDimAlphaPreferences() {
+    let suiteName = "PinboardShotOverlayPrefsTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    #expect(OverlaySafetyPolicy.shouldShowHint(defaults: defaults))
+    defaults.set(false, forKey: OverlaySafetyPolicy.showsHintDefaultsKey)
+    #expect(!OverlaySafetyPolicy.shouldShowHint(defaults: defaults))
+
+    #expect(OverlaySafetyPolicy.configuredDimAlpha(defaults: defaults) == OverlaySafetyPolicy.defaultDimAlpha)
+    defaults.set(0.0, forKey: OverlaySafetyPolicy.dimAlphaDefaultsKey)
+    #expect(OverlaySafetyPolicy.configuredDimAlpha(defaults: defaults) == 0.0)
+    defaults.set(0.2, forKey: OverlaySafetyPolicy.dimAlphaDefaultsKey)
+    #expect(abs(OverlaySafetyPolicy.configuredDimAlpha(defaults: defaults) - 0.2) < 0.0001)
+    defaults.set(-0.5, forKey: OverlaySafetyPolicy.dimAlphaDefaultsKey)
+    #expect(OverlaySafetyPolicy.configuredDimAlpha(defaults: defaults) == OverlaySafetyPolicy.minimumDimAlpha)
+    defaults.set(1.5, forKey: OverlaySafetyPolicy.dimAlphaDefaultsKey)
+    #expect(OverlaySafetyPolicy.configuredDimAlpha(defaults: defaults) == OverlaySafetyPolicy.maximumDimAlpha)
+}
+
+@Test("区域截图渲染遵守遮罩透明度与提示开关")
+@MainActor
+func captureOverlayRespectsDimAlphaAndHintVisibility() {
+    let suiteName = "PinboardShotOverlayVisualTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    func renderView(dimAlpha: Double?, showsHint: Bool) -> NSBitmapImageRep {
+        if let dimAlpha {
+            defaults.set(dimAlpha, forKey: OverlaySafetyPolicy.dimAlphaDefaultsKey)
+        } else {
+            defaults.removeObject(forKey: OverlaySafetyPolicy.dimAlphaDefaultsKey)
+        }
+        defaults.set(showsHint, forKey: OverlaySafetyPolicy.showsHintDefaultsKey)
+
+        let frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let view = SelectionOverlayView(frame: frame)
+        view.overlayDefaults = defaults
+        let whiteImage = NSImage(size: frame.size, flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            return true
+        }
+        view.previewImage = whiteImage
+
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep
+    }
+
+    func brightness(of rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat {
+        let color = rep.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+        return (color.redComponent + color.greenComponent + color.blueComponent) / 3
+    }
+
+    let clearRep = renderView(dimAlpha: 0, showsHint: false)
+    #expect(brightness(of: clearRep, x: 10, y: 10) > 0.98)
+    #expect(brightness(of: clearRep, x: 200, y: 150) > 0.98)
+
+    let lightRep = renderView(dimAlpha: 0.2, showsHint: false)
+    let defaultNoHintRep = renderView(dimAlpha: nil, showsHint: false)
+    #expect(brightness(of: lightRep, x: 10, y: 10) > brightness(of: defaultNoHintRep, x: 10, y: 10) + 0.1)
+
+    let defaultWithHintRep = renderView(dimAlpha: nil, showsHint: true)
+    let withHintData = defaultWithHintRep.representation(using: .png, properties: [:])
+    let withoutHintData = defaultNoHintRep.representation(using: .png, properties: [:])
+    #expect(withHintData != nil)
+    #expect(withoutHintData != nil)
+    #expect(withHintData != withoutHintData)
 }
 
 @Test("贴图阴影默认开启并能同步到已存在贴图")

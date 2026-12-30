@@ -412,20 +412,49 @@ final class ScreenCaptureService {
         }
 
         let filter = SCContentFilter(desktopIndependentWindow: window)
-        let configuration = SCStreamConfiguration()
-        let dimensions = CaptureResolution.pixelDimensions(
-            for: window.frame.size,
-            pointPixelScale: CGFloat(filter.pointPixelScale)
-        )
-        configuration.width = dimensions.width
-        configuration.height = dimensions.height
-        configuration.showsCursor = false
-        let image = try await withCaptureTimeout {
-            try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+        let scale = CGFloat(filter.pointPixelScale)
+        let image: CGImage
+        let logicalSize: CGSize
+        if #available(macOS 26.0, *) {
+            let configuration = SCScreenshotConfiguration()
+            configuration.showsCursor = false
+            configuration.ignoreShadows = false
+            configuration.ignoreClipping = false
+            configuration.includeChildWindows = true
+            configuration.displayIntent = .local
+            configuration.dynamicRange = .sdr
+            image = try await withCaptureTimeout {
+                let output = try await SCScreenshotManager.captureScreenshot(
+                    contentFilter: filter,
+                    configuration: configuration
+                )
+                guard let sdrImage = output.sdrImage else {
+                    throw PinboardShotError.emptyCaptureFrame
+                }
+                return sdrImage
+            }
+            let safeScale = scale.isFinite && scale > 0 ? scale : 1
+            logicalSize = CGSize(
+                width: CGFloat(image.width) / safeScale,
+                height: CGFloat(image.height) / safeScale
+            )
+        } else {
+            let configuration = SCStreamConfiguration()
+            let dimensions = CaptureResolution.pixelDimensions(
+                for: window.frame.size,
+                pointPixelScale: scale
+            )
+            configuration.width = dimensions.width
+            configuration.height = dimensions.height
+            configuration.showsCursor = false
+            image = try await withCaptureTimeout {
+                try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            }
+            logicalSize = window.frame.size
         }
         let outputImage = try await scaledForExport(image)
         return WindowCaptureResult(
-            image: NSImage(cgImage: outputImage, size: window.frame.size),
+            image: NSImage(cgImage: outputImage, size: logicalSize),
             sourceApplicationBundleIdentifier: window.owningApplication?.bundleIdentifier
         )
     }
@@ -521,14 +550,38 @@ final class ScreenCaptureService {
     }
 
     private func captureFullDisplay(_ display: SCDisplay, filter: SCContentFilter) async throws -> CGImage {
-        let configuration = SCStreamConfiguration()
         let dimensions = CaptureResolution.pixelDimensions(
             for: CGSize(width: display.width, height: display.height),
             pointPixelScale: CGFloat(filter.pointPixelScale)
         )
+        let showsCursor = UserDefaults.standard.bool(forKey: "captureCursor")
+        if #available(macOS 26.0, *) {
+            let configuration = SCScreenshotConfiguration()
+            configuration.width = dimensions.width
+            configuration.height = dimensions.height
+            configuration.showsCursor = showsCursor
+            configuration.ignoreShadows = false
+            configuration.ignoreClipping = false
+            configuration.includeChildWindows = true
+            configuration.displayIntent = .local
+            configuration.dynamicRange = .sdr
+            let rect = CGDisplayBounds(display.displayID)
+            return try await withCaptureTimeout {
+                let output = try await SCScreenshotManager.captureScreenshot(
+                    rect: rect,
+                    configuration: configuration
+                )
+                guard let image = output.sdrImage else {
+                    throw PinboardShotError.emptyCaptureFrame
+                }
+                return image
+            }
+        }
+        let configuration = SCStreamConfiguration()
         configuration.width = dimensions.width
         configuration.height = dimensions.height
-        configuration.showsCursor = UserDefaults.standard.bool(forKey: "captureCursor")
+        configuration.showsCursor = showsCursor
+        configuration.ignoreShadowsDisplay = false
         return try await withCaptureTimeout {
             try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         }

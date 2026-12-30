@@ -28,6 +28,24 @@ enum OverlaySafetyPolicy {
         if defaults.object(forKey: animationDefaultsKey) == nil { return true }
         return defaults.bool(forKey: animationDefaultsKey)
     }
+
+    static let showsHintDefaultsKey = "captureOverlayShowsHint"
+    static let dimAlphaDefaultsKey = "captureOverlayDimAlpha"
+    static let defaultDimAlpha: CGFloat = selectingDimAlpha
+    static let minimumDimAlpha: CGFloat = 0
+    static let maximumDimAlpha: CGFloat = 0.8
+
+    static func shouldShowHint(defaults: UserDefaults = .standard) -> Bool {
+        if defaults.object(forKey: showsHintDefaultsKey) == nil { return true }
+        return defaults.bool(forKey: showsHintDefaultsKey)
+    }
+
+    static func configuredDimAlpha(defaults: UserDefaults = .standard) -> CGFloat {
+        guard defaults.object(forKey: dimAlphaDefaultsKey) != nil else { return defaultDimAlpha }
+        let value = CGFloat(defaults.double(forKey: dimAlphaDefaultsKey))
+        guard value.isFinite else { return defaultDimAlpha }
+        return min(max(value, minimumDimAlpha), maximumDimAlpha)
+    }
 }
 
 struct SelectionOverlayLifecycle<Window: AnyObject> {
@@ -1815,6 +1833,9 @@ final class SelectionOverlayView: NSView, ImageAnalysisOverlayViewDelegate {
     var toolbarConfigurationDefaults: UserDefaults = .standard {
         didSet { reloadToolbarConfiguration() }
     }
+    var overlayDefaults: UserDefaults = .standard {
+        didSet { needsDisplay = true }
+    }
     var colorPasteboard: NSPasteboard = .general
     private var selectedAnnotationColor: NSColor = .systemRed
     private var selectedAnnotationTool: AnnotationTool = .mosaic
@@ -2153,7 +2174,11 @@ final class SelectionOverlayView: NSView, ImageAnalysisOverlayViewDelegate {
             copyColorAndExit(at: convert(event.locationInWindow, from: nil))
             return
         }
-        // 右键只由覆盖层消费，退出截图统一保留给 Esc，且不能把事件传到底层桌面。
+        if selectionRect.isEmpty {
+            cancelSelection()
+            return
+        }
+        // 拖出选区后右键只由覆盖层消费，退出截图保留给 Esc，且不能把事件传到底层桌面。
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -2170,12 +2195,12 @@ final class SelectionOverlayView: NSView, ImageAnalysisOverlayViewDelegate {
             bounds.fill()
         }
 
-        let dimAlpha = isAwaitingAction
-            ? OverlaySafetyPolicy.awaitingActionDimAlpha
-            : OverlaySafetyPolicy.selectingDimAlpha
+        let dimAlpha = OverlaySafetyPolicy.configuredDimAlpha(defaults: overlayDefaults)
         let dimColor = isColorPickerMode ? NSColor.gray : NSColor.black
-        dimColor.withAlphaComponent(dimAlpha).setFill()
-        bounds.fill()
+        if dimAlpha > 0 {
+            dimColor.withAlphaComponent(dimAlpha).setFill()
+            bounds.fill()
+        }
 
         let rect = selectionRect
         if isColorPickerMode {
@@ -2183,7 +2208,9 @@ final class SelectionOverlayView: NSView, ImageAnalysisOverlayViewDelegate {
             return
         }
         guard !rect.isEmpty else {
-            drawHint()
+            if OverlaySafetyPolicy.shouldShowHint(defaults: overlayDefaults) {
+                drawHint()
+            }
             drawSafetyWarning()
             return
         }
